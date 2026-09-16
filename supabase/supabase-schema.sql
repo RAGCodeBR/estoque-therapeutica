@@ -132,7 +132,7 @@ create index if not exists estoque_filiais_produto_id_idx on public.estoque_fili
 
 insert into public.filiais (id, nome, cidade) values
   ('matriz', 'Sorriso - Indústria', 'Sorriso, MT'),
-  ('blumenau', 'Blumenau', 'Blumenau, SC'),
+  ('blumenau', 'Blumenau', 'Blumenau, MT'),
   ('lucas', 'Lucas', 'Lucas do Rio Verde, MT'),
   ('sinop', 'Sinop', 'Sinop, MT'),
   ('sorriso-laboratorio', 'Sorriso - Laboratório', 'Sorriso, MT'),

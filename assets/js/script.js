@@ -19,7 +19,7 @@ function conectarSupabase() {
     return Boolean(clienteSupabase);
 }
 const FILIAIS_PADRAO = [
-    { id: "blumenau", nome: "Blumenau", cidade: "Blumenau, SC" },
+    { id: "blumenau", nome: "Blumenau", cidade: "Blumenau, MT" },
     { id: "lucas", nome: "Lucas", cidade: "Lucas do Rio Verde, MT" },
     { id: "sinop", nome: "Sinop", cidade: "Sinop, MT" },
     { id: "matriz", nome: "Sorriso - Indústria", cidade: "Sorriso, MT" },
