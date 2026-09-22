@@ -1072,8 +1072,22 @@ function pedidosAbertos() {
     return estado.pedidos.filter((pedido) => ["pendente", "aprovado", "aguardando_compra", "em_transito"].includes(pedido.situacao));
 }
 
+function quantidadeReservadaProduto(produtoId, pedidoIdIgnorado = "") {
+    return estado.pedidos.reduce((total, pedido) => total + itensDoPedido(pedido).reduce((subtotal, item) => {
+        const reservadoNesteItem = item.produtoId === produtoId
+            && pedido.id !== pedidoIdIgnorado
+            && situacaoDoItemPedido(item, pedido) === "aprovado";
+        return subtotal + (reservadoNesteItem ? numeroInteiroNaoNegativo(item.quantidadeEnviada) : 0);
+    }, 0), 0);
+}
+
+function quantidadeDisponivelProduto(produtoId, pedidoIdIgnorado = "") {
+    const produto = buscarProduto(produtoId);
+    return produto ? Math.max(0, produto.quantidade - quantidadeReservadaProduto(produtoId, pedidoIdIgnorado)) : 0;
+}
+
 function produtosComEstoqueBaixo() {
-    return produtosAtivos().filter((produto) => produto.quantidade <= produto.estoqueMinimo);
+    return produtosAtivos().filter((produto) => quantidadeDisponivelProduto(produto.id) <= produto.estoqueMinimo);
 }
 
 function chaveEstoqueFilial(filialId, produtoId) {
@@ -1087,11 +1101,12 @@ function quantidadeEstoqueFilial(filialId, produtoId) {
 }
 
 function situacaoProduto(produto) {
-    if (produto.quantidade === 0) {
+    const quantidadeDisponivel = quantidadeDisponivelProduto(produto.id);
+    if (quantidadeDisponivel === 0) {
         return { texto: "Sem estoque", classe: "status-sem-estoque" };
     }
 
-    if (produto.quantidade <= produto.estoqueMinimo) {
+    if (quantidadeDisponivel <= produto.estoqueMinimo) {
         return { texto: "Estoque baixo", classe: "status-baixo" };
     }
 
@@ -1490,7 +1505,7 @@ function renderizarDashboard() {
                     <strong>${escaparHTML(produto.nome)}</strong>
                     <span>Mínimo definido: ${formatarNumero(produto.estoqueMinimo)} ${escaparHTML(produto.unidade)}</span>
                 </div>
-                <span class="valor-negativo">${formatarNumero(produto.quantidade)} ${escaparHTML(produto.unidade)}</span>
+                <span class="valor-negativo">${formatarNumero(quantidadeDisponivelProduto(produto.id))} ${escaparHTML(produto.unidade)}</span>
             </div>
         `).join("")
         : "<p class=\"resumo-vazio\">Todos os produtos estão acima do estoque mínimo.</p>";
@@ -1535,6 +1550,8 @@ function renderizarProdutos() {
     elementos.tabelaProdutos.innerHTML = produtos.length
         ? produtos.map((produto) => {
             const status = produto.ativo ? situacaoProduto(produto) : { classe: "status-arquivado", texto: "Arquivado" };
+            const quantidadeReservada = quantidadeReservadaProduto(produto.id);
+            const quantidadeDisponivel = quantidadeDisponivelProduto(produto.id);
             const codigo = produto.codigo ? `<span class="codigo-produto">${escaparHTML(produto.codigo)}</span>` : "";
             const dataArquivamento = produto.arquivadoEm ? `<span class="detalhe-celula">Arquivado em ${formatarData(produto.arquivadoEm)}</span>` : "";
             const acoes = produto.ativo
@@ -1549,7 +1566,9 @@ function renderizarProdutos() {
                 <tr>
                     <td data-label="Produto"><strong>${escaparHTML(produto.nome)}</strong>${codigo}</td>
                     <td data-label="Categoria">${escaparHTML(produto.categoria)}</td>
-                    <td data-label="Quantidade"><strong>${formatarNumero(produto.quantidade)}</strong></td>
+                    <td data-label="Estoque físico"><strong>${formatarNumero(produto.quantidade)}</strong></td>
+                    <td data-label="Reservado">${formatarNumero(quantidadeReservada)}</td>
+                    <td data-label="Disponível"><strong>${formatarNumero(quantidadeDisponivel)}</strong></td>
                     <td data-label="Estoque minimo">${formatarNumero(produto.estoqueMinimo)}</td>
                     <td data-label="Unidade">${escaparHTML(produto.unidade)}</td>
                     <td data-label="Situacao"><span class="selo-status ${status.classe}">${status.texto}</span>${dataArquivamento}</td>
@@ -1559,7 +1578,7 @@ function renderizarProdutos() {
                 </tr>
             `;
         }).join("")
-        : "<tr><td colspan=\"7\" class=\"tabela-vazia\">Nenhum produto encontrado.</td></tr>";
+        : "<tr><td colspan=\"9\" class=\"tabela-vazia\">Nenhum produto encontrado.</td></tr>";
 }
 
 function renderizarFormularioMovimentacao() {
@@ -1569,7 +1588,7 @@ function renderizarFormularioMovimentacao() {
 
     elementos.movimentoProduto.innerHTML = ativos.length
         ? `<option value="">Selecione um produto</option>${ativos.map((produto) => `
-            <option value="${produto.id}">${escaparHTML(produto.nome)} · ${formatarNumero(produto.quantidade)} ${escaparHTML(produto.unidade)}</option>
+            <option value="${produto.id}">${escaparHTML(produto.nome)} · disponível: ${formatarNumero(quantidadeDisponivelProduto(produto.id))} ${escaparHTML(produto.unidade)}</option>
         `).join("")}`
         : "<option value=\"\">Nenhum produto cadastrado</option>";
 
@@ -1601,18 +1620,20 @@ function atualizarInformacaoProdutoMovimento() {
         return;
     }
 
-    elementos.infoProdutoMovimento.innerHTML = `Estoque atual no CD: <strong>${formatarNumero(produto.quantidade)} ${escaparHTML(produto.unidade)}</strong>. Estoque mínimo: <strong>${formatarNumero(produto.estoqueMinimo)} ${escaparHTML(produto.unidade)}</strong>.`;
+    const reservado = quantidadeReservadaProduto(produto.id);
+    const disponivel = quantidadeDisponivelProduto(produto.id);
+    elementos.infoProdutoMovimento.innerHTML = `Estoque físico no CD: <strong>${formatarNumero(produto.quantidade)} ${escaparHTML(produto.unidade)}</strong>. Reservado: <strong>${formatarNumero(reservado)}</strong>. Disponível: <strong>${formatarNumero(disponivel)}</strong>. Estoque mínimo: <strong>${formatarNumero(produto.estoqueMinimo)}</strong>.`;
 }
 
 function renderizarEstoqueBaixo() {
-    const produtos = produtosComEstoqueBaixo().sort((a, b) => a.quantidade - b.quantidade || a.nome.localeCompare(b.nome, "pt-BR"));
+    const produtos = produtosComEstoqueBaixo().sort((a, b) => quantidadeDisponivelProduto(a.id) - quantidadeDisponivelProduto(b.id) || a.nome.localeCompare(b.nome, "pt-BR"));
 
     elementos.tabelaEstoqueBaixo.innerHTML = produtos.length
         ? produtos.map((produto) => `
             <tr>
                 <td data-label="Produto"><strong>${escaparHTML(produto.nome)}</strong></td>
                 <td data-label="Categoria">${escaparHTML(produto.categoria)}</td>
-                <td data-label="Quantidade atual"><strong>${formatarNumero(produto.quantidade)}</strong></td>
+                <td data-label="Quantidade disponível"><strong>${formatarNumero(quantidadeDisponivelProduto(produto.id))}</strong></td>
                 <td data-label="Estoque minimo">${formatarNumero(produto.estoqueMinimo)}</td>
                 <td data-label="Unidade">${escaparHTML(produto.unidade)}</td>
                 <td data-label="Acao rapida"><button type="button" class="botao-acao acao-entrada" data-acao="movimentar" data-produto-id="${produto.id}" data-tipo="entrada">Registrar entrada</button></td>
@@ -1674,10 +1695,15 @@ function abrirModalAnalisarPedido(pedidoId) {
         const situacao = situacaoDoItemPedido(item, pedido);
         const acoes = situacao === "pendente"
             ? `<div class="acoes-tabela"><button type="button" class="botao-acao acao-aprovar" data-acao="aprovar-item-pedido" data-pedido-id="${pedido.id}" data-produto-id="${item.produtoId}">Aprovar</button><button type="button" class="botao-acao acao-perigo" data-acao="recusar-item-pedido" data-pedido-id="${pedido.id}" data-produto-id="${item.produtoId}">Recusar</button></div>`
+            : situacao === "aprovado"
+                ? `<div class="acoes-tabela"><button type="button" class="botao-acao" data-acao="aprovar-item-pedido" data-pedido-id="${pedido.id}" data-produto-id="${item.produtoId}">Alterar quantidade</button><button type="button" class="botao-acao acao-perigo" data-acao="recusar-item-pedido" data-pedido-id="${pedido.id}" data-produto-id="${item.produtoId}">Recusar</button></div>`
             : situacao === "aguardando_compra"
                 ? `<div class="acoes-tabela"><button type="button" class="botao-acao acao-aprovar" data-acao="receber-compra-item-pedido" data-pedido-id="${pedido.id}" data-produto-id="${item.produtoId}">Receber compra</button><button type="button" class="botao-acao acao-perigo" data-acao="recusar-item-pedido" data-pedido-id="${pedido.id}" data-produto-id="${item.produtoId}">Recusar</button></div>`
                 : "";
-        return `<article class="item-analise-pedido"><div class="item-analise-informacoes"><strong>${escaparHTML(item.produtoNome)}</strong><span>Solicitado: ${formatarNumero(item.quantidadeSolicitada)} ${escaparHTML(item.unidade)}</span><span>Estoque informado pela filial: ${formatarNumero(item.estoqueInformado)} ${escaparHTML(item.unidade)}</span>${item.observacaoMatriz ? `<span>${escaparHTML(item.observacaoMatriz)}</span>` : ""}</div><div class="item-analise-acoes"><span class="selo-tipo ${classeSituacaoPedido(situacao)}">${textoSituacaoPedido(situacao)}</span>${acoes}</div></article>`;
+        const reserva = situacao === "aprovado"
+            ? `<span><strong>Reservado no CD: ${formatarNumero(item.quantidadeEnviada)} ${escaparHTML(item.unidade)}</strong></span>`
+            : "";
+        return `<article class="item-analise-pedido"><div class="item-analise-informacoes"><strong>${escaparHTML(item.produtoNome)}</strong><span>Solicitado: ${formatarNumero(item.quantidadeSolicitada)} ${escaparHTML(item.unidade)}</span><span>Estoque informado pela filial: ${formatarNumero(item.estoqueInformado)} ${escaparHTML(item.unidade)}</span>${reserva}${item.observacaoMatriz ? `<span>${escaparHTML(item.observacaoMatriz)}</span>` : ""}</div><div class="item-analise-acoes"><span class="selo-tipo ${classeSituacaoPedido(situacao)}">${textoSituacaoPedido(situacao)}</span>${acoes}</div></article>`;
     }, "grupo-itens-categoria-analise");
     const todosAnalisados = itensDoPedido(pedido).every((item) => ["aprovado", "recusado"].includes(situacaoDoItemPedido(item, pedido)));
     const pedidoJaEnviado = itensDoPedido(pedido).some((item) => ["em_transito", "recebido"].includes(item.situacao || pedido.situacao));
@@ -2493,7 +2519,7 @@ function abrirModalEntrega(pedidoId) {
     const itens = itensEmAcao(pedido).filter((item) => (item.situacao || pedido.situacao) === "pendente");
     const itensIndisponiveis = itens.filter((item) => {
         const produto = buscarProduto(item.produtoId);
-        return !produto || !produto.ativo || produto.quantidade <= 0;
+        return !produto || !produto.ativo || quantidadeDisponivelProduto(item.produtoId, pedido.id) <= 0;
     });
 
     if (itensIndisponiveis.length) {
@@ -2503,7 +2529,9 @@ function abrirModalEntrega(pedidoId) {
 
     const item = itens[0];
     const produto = buscarProduto(item.produtoId);
-    const maximo = Math.min(item.quantidadeSolicitada, produto?.quantidade || 0);
+    const reservadoOutrosPedidos = quantidadeReservadaProduto(item.produtoId, pedido.id);
+    const disponivel = quantidadeDisponivelProduto(item.produtoId, pedido.id);
+    const maximo = Math.min(item.quantidadeSolicitada, disponivel);
     elementos.formularioEntrega.reset();
     elementos.entregaPedidoId.value = pedido.id;
     elementos.entregaModo.value = "aprovar_item";
@@ -2516,8 +2544,8 @@ function abrirModalEntrega(pedidoId) {
     elementos.entregaQuantidade.disabled = false;
     elementos.entregaQuantidade.min = "1";
     elementos.entregaQuantidade.max = String(maximo);
-    elementos.entregaQuantidade.value = String(maximo);
-    elementos.ajudaEntregaQuantidade.textContent = `Solicitado: ${formatarNumero(item.quantidadeSolicitada)} ${item.unidade}. Disponivel no CD: ${formatarNumero(produto?.quantidade || 0)} ${item.unidade}.`;
+    elementos.entregaQuantidade.value = String(Math.min(item.quantidadeEnviada || maximo, maximo));
+    elementos.ajudaEntregaQuantidade.textContent = `Solicitado: ${formatarNumero(item.quantidadeSolicitada)} ${item.unidade}. Estoque físico: ${formatarNumero(produto?.quantidade || 0)}. Já reservado em outros pedidos: ${formatarNumero(reservadoOutrosPedidos)}. Disponível para reservar: ${formatarNumero(disponivel)}.`;
     elementos.campoEntregaData.hidden = true;
     [elementos.entregaDia, elementos.entregaMes, elementos.entregaAno].forEach((campo) => {
         campo.disabled = true;
@@ -2619,14 +2647,39 @@ function restaurarProduto(produtoId) {
     notificar("Produto restaurado ao estoque ativo.");
 }
 
-function aprovarItemPedido(pedidoId, quantidadeSelecionada) {
+async function aprovarItemPedido(pedidoId, quantidadeSelecionada) {
     const pedido = estado.pedidos.find((item) => item.id === pedidoId);
     const item = itensEmAcao(pedido || {}).find((registro) => (registro.situacao || pedido?.situacao) === "pendente");
     const produto = item && buscarProduto(item.produtoId);
     const quantidade = Number(quantidadeSelecionada);
 
-    if (!pedido || !item || !produto || !produto.ativo || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > item.quantidadeSolicitada || quantidade > produto.quantidade) {
+    const disponivel = item ? quantidadeDisponivelProduto(item.produtoId, pedidoId) : 0;
+    if (!pedido || !item || !produto || !produto.ativo || !Number.isInteger(quantidade) || quantidade < 1 || quantidade > item.quantidadeSolicitada || quantidade > disponivel) {
         elementos.mensagemEntrega.textContent = "Informe uma quantidade disponivel entre 1 e o total solicitado.";
+        return;
+    }
+
+    if (clienteSupabase && usuarioEhCD()) {
+        elementos.botaoConfirmarData.disabled = true;
+        const { error } = await clienteSupabase.rpc("reservar_item_pedido", {
+            p_pedido_id: pedido.id,
+            p_produto_id: item.produtoId,
+            p_quantidade: quantidade
+        });
+        elementos.botaoConfirmarData.disabled = false;
+
+        if (error) {
+            console.error(error);
+            elementos.mensagemEntrega.textContent = error.message.includes("Could not find the function")
+                ? "A reserva ainda não está instalada no Supabase. Aplique a migração de reserva de estoque."
+                : error.message;
+            return;
+        }
+
+        fecharModal(elementos.modalEntrega);
+        await carregarDadosSupabase();
+        abrirModalAnalisarPedido(pedido.id);
+        notificar("Item aprovado e estoque reservado.");
         return;
     }
 
@@ -2636,7 +2689,7 @@ function aprovarItemPedido(pedidoId, quantidadeSelecionada) {
     fecharModal(elementos.modalEntrega);
     renderizarTudo();
     abrirModalAnalisarPedido(pedido.id);
-    notificar("Item aprovado. Envie o pedido quando todos os itens forem analisados.");
+    notificar("Item aprovado e estoque reservado. Envie o pedido quando todos os itens forem analisados.");
 }
 
 function abrirModalEnviarPedido(pedidoId) {
@@ -2650,7 +2703,7 @@ function abrirModalEnviarPedido(pedidoId) {
     configurarModalDataPedido(pedido, "enviar_pedido");
 }
 
-function enviarPedidoAnalisado(pedidoId, dataEntrega) {
+async function enviarPedidoAnalisado(pedidoId, dataEntrega) {
     const pedido = estado.pedidos.find((item) => item.id === pedidoId);
     if (!pedido) return;
 
@@ -2673,9 +2726,33 @@ function enviarPedidoAnalisado(pedidoId, dataEntrega) {
         return;
     }
 
+    if (clienteSupabase && usuarioEhCD()) {
+        elementos.botaoConfirmarData.disabled = true;
+        const { error } = await clienteSupabase.rpc("enviar_pedido_reservado", {
+            p_pedido_id: pedido.id,
+            p_data_envio: dataEntrega
+        });
+        elementos.botaoConfirmarData.disabled = false;
+
+        if (error) {
+            console.error(error);
+            elementos.mensagemEntrega.textContent = error.message.includes("Could not find the function")
+                ? "O envio com reserva ainda não está instalado no Supabase. Aplique a migração de reserva de estoque."
+                : error.message;
+            return;
+        }
+
+        fecharModal(elementos.modalEntrega);
+        fecharModal(elementos.modalAnalisarPedido);
+        await carregarDadosSupabase();
+        notificar("Pedido enviado para a filial. A reserva foi convertida em baixa no estoque.");
+        return;
+    }
+
     const indisponiveis = itensAprovados.filter((item) => {
         const produto = buscarProduto(item.produtoId);
-        return !produto || produto.quantidade < item.quantidadeEnviada;
+        const reservadoPorOutros = quantidadeReservadaProduto(item.produtoId, pedido.id);
+        return !produto || produto.quantidade < item.quantidadeEnviada + reservadoPorOutros;
     });
     if (indisponiveis.length) {
         notificar("O estoque do CD foi alterado e nao atende mais as quantidades aprovadas.", "erro");
@@ -3107,36 +3184,18 @@ async function recusarItemPedido(pedidoId, produtoId) {
     if (motivo === null) return;
 
     const observacaoMatriz = motivo.trim() || "Item recusado pelo CD.";
-    const atualizadoEmAnterior = pedido.atualizadoEm;
-
     if (clienteSupabase && usuarioEhCD()) {
-        const { data: itemAtualizado, error: erroItem } = await clienteSupabase.from("pedido_itens")
-            .update({ situacao: "recusado", observacao_matriz: observacaoMatriz })
-            .eq("pedido_id", pedido.id)
-            .eq("produto_id", item.produtoId)
-            .select("pedido_id");
+        const { error: erroItem } = await clienteSupabase.rpc("recusar_item_pedido_reservado", {
+            p_pedido_id: pedido.id,
+            p_produto_id: item.produtoId,
+            p_motivo: observacaoMatriz
+        });
 
-        if (erroItem || !itemAtualizado?.length) {
-            if (erroItem) console.error(erroItem);
-            notificar(erroItem ? `Não foi possível recusar o item: ${erroItem.message}` : "Não foi possível localizar o item para recusa. Atualize a página e tente novamente.", "erro");
-            return;
-        }
-
-        item.situacao = "recusado";
-        item.observacaoMatriz = observacaoMatriz;
-        atualizarSituacaoDoPedido(pedido);
-        pedido.analisadoEm = new Date().toISOString();
-
-        const { data, error: erroPedido } = await clienteSupabase.from("pedidos")
-            .update({ situacao: pedido.situacao, analisado_em: pedido.analisadoEm, atualizado_em: pedido.atualizadoEm })
-            .eq("id", pedido.id)
-            .eq("atualizado_em", atualizadoEmAnterior)
-            .select("id");
-
-        if (erroPedido || !data?.length) {
-            if (erroPedido) console.error(erroPedido);
-            await carregarDadosSupabase();
-            notificar(erroPedido ? `O item foi recusado, mas não foi possível atualizar o pedido: ${erroPedido.message}` : "O item foi recusado, mas o pedido foi alterado em outra sessão. Os dados foram atualizados.", "erro");
+        if (erroItem) {
+            console.error(erroItem);
+            notificar(erroItem.message.includes("Could not find the function")
+                ? "A liberação de reserva ainda não está instalada no Supabase. Aplique a migração de reserva de estoque."
+                : erroItem.message, "erro");
             return;
         }
 
@@ -3147,6 +3206,7 @@ async function recusarItemPedido(pedidoId, produtoId) {
     }
 
     item.situacao = "recusado";
+    item.quantidadeEnviada = null;
     item.observacaoMatriz = observacaoMatriz;
     atualizarSituacaoDoPedido(pedido);
     salvarEstado();
@@ -3580,8 +3640,9 @@ elementos.formularioMovimentacao.addEventListener("submit", (evento) => {
         return;
     }
 
-    if (tipoMovimentacaoAtual === "saida" && quantidade > produto.quantidade) {
-        elementos.mensagemMovimentacao.textContent = "A saída não pode ser maior que o estoque disponível no CD.";
+    const quantidadeDisponivel = quantidadeDisponivelProduto(produto.id);
+    if (tipoMovimentacaoAtual === "saida" && quantidade > quantidadeDisponivel) {
+        elementos.mensagemMovimentacao.textContent = `A saída não pode ser maior que o saldo disponível de ${formatarNumero(quantidadeDisponivel)}. O restante está reservado para pedidos aprovados.`;
         return;
     }
 

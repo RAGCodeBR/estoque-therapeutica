@@ -103,6 +103,11 @@ create table if not exists public.pedido_itens (
   primary key (pedido_id, produto_id)
 );
 
+alter table public.pedido_itens add column if not exists quantidade_enviada integer;
+alter table public.pedido_itens drop constraint if exists pedido_itens_quantidade_enviada_check;
+alter table public.pedido_itens add constraint pedido_itens_quantidade_enviada_check
+  check (quantidade_enviada is null or (quantidade_enviada > 0 and quantidade_enviada <= quantidade_solicitada));
+
 create table if not exists public.estoque_filiais (
   filial_id text not null references public.filiais(id),
   produto_id text not null references public.produtos(id),
