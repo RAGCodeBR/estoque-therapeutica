@@ -56,6 +56,9 @@
                 </button>
                 <img class="logo-mobile" src="./assets/img/therapeutica-logo-01.png" alt="Therapeutica Pharmacia">
                 <div class="acoes-cabecalho-mobile">
+                    <button class="botao-cabecalho-mobile" type="button" id="botao-sistemas-mobile" aria-controls="painel-sistemas-mobile" aria-haspopup="true" aria-expanded="false" aria-label="Abrir menu de sistemas">
+                        <span class="icone icone-sistemas" aria-hidden="true"></span>
+                    </button>
                     <button class="botao-cabecalho-mobile" type="button" id="botao-seletor-mobile" aria-controls="painel-seletor-mobile" aria-expanded="false" aria-label="Selecionar centro de distribuicao ou filial">
                         <span class="icone icone-filiais" aria-hidden="true"></span>
                     </button>
@@ -78,6 +81,7 @@
                         </select>
                     </label>
                 </div>
+                <div class="menu-sistemas-opcoes painel-sistemas-mobile" id="painel-sistemas-mobile" role="menu" aria-label="Outros sistemas da Therapeutica" hidden></div>
                 <div class="painel-perfil-mobile" id="painel-perfil-mobile" role="menu" hidden>
                     <button type="button" id="botao-alterar-senha-mobile" role="menuitem">Alterar senha</button>
                     <button type="button" id="botao-sair-mobile" role="menuitem">Sair</button>
@@ -89,6 +93,14 @@
                     <h1 id="titulo-pagina">Dashboard</h1>
                 </div>
                 <div class="acoes-cabecalho">
+                    <div class="menu-sistemas" id="menu-sistemas">
+                        <button class="botao-sistemas" type="button" id="botao-sistemas" aria-controls="menu-sistemas-opcoes" aria-haspopup="true" aria-expanded="false" aria-label="Abrir menu de sistemas">
+                            <span class="icone icone-sistemas" aria-hidden="true"></span>
+                            <span class="texto-botao-sistemas">Sistemas</span>
+                            <span class="seta-menu-sistemas" aria-hidden="true">&#9662;</span>
+                        </button>
+                        <div class="menu-sistemas-opcoes" id="menu-sistemas-opcoes" role="menu" aria-label="Outros sistemas da Therapeutica" hidden></div>
+                    </div>
                     <label class="seletor-portal" for="seletor-portal">
                         <span>Visualização</span>
                         <select id="seletor-portal">

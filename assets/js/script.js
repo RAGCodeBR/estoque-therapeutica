@@ -5,6 +5,12 @@ const LEGACY_STORAGE_KEYS = ["therapeutica-estoque-v3"];
 const CENTRO_DISTRIBUICAO_ID = "cd";
 const NAVEGACAO_STORAGE_KEY = "therapeutica-navegacao-atual";
 const MENU_REDUZIDO_STORAGE_KEY = "therapeutica-menu-reduzido";
+const SISTEMA_ATUAL_ID = "estoque";
+const SISTEMAS_THERAPEUTICA = [
+    { id: "taskflow", nome: "TaskFlow", descricao: "Gestão de tarefas", url: "https://taskflow-therapeutica.ragcodebr.workers.dev/", icone: "taskflow" },
+    { id: "industria", nome: "Sistema Indústria", descricao: "Operação industrial", url: "https://sistema-industria-therapeutica.ragcodebr.workers.dev/", icone: "industria" },
+    { id: "estoque", nome: "Sistema Estoque", descricao: "Controle de estoque", url: "https://ragcodebr.github.io/estoque-therapeutica/index.html", icone: "estoque" }
+];
 let clienteSupabase = null;
 let usuarioAtual = null;
 let perfilAtual = null;
@@ -62,6 +68,8 @@ const elementos = {
     navegacao: [...document.querySelectorAll(".item-menu")],
     botaoRecolherMenu: document.querySelector("#botao-recolher-menu"),
     botaoMenuMobile: document.querySelector("#botao-menu-mobile"),
+    botaoSistemasMobile: document.querySelector("#botao-sistemas-mobile"),
+    painelSistemasMobile: document.querySelector("#painel-sistemas-mobile"),
     botaoSeletorMobile: document.querySelector("#botao-seletor-mobile"),
     painelSeletorMobile: document.querySelector("#painel-seletor-mobile"),
     seletorPortalMobile: document.querySelector("#seletor-portal-mobile"),
@@ -69,6 +77,9 @@ const elementos = {
     painelPerfilMobile: document.querySelector("#painel-perfil-mobile"),
     botaoAlterarSenhaMobile: document.querySelector("#botao-alterar-senha-mobile"),
     botaoSairMobile: document.querySelector("#botao-sair-mobile"),
+    menuSistemas: document.querySelector("#menu-sistemas"),
+    botaoSistemas: document.querySelector("#botao-sistemas"),
+    menuSistemasOpcoes: document.querySelector("#menu-sistemas-opcoes"),
     paginas: [...document.querySelectorAll(".pagina")],
     menuMatriz: document.querySelector("#menu-matriz"),
     menuFilial: document.querySelector("#menu-filial"),
@@ -255,6 +266,52 @@ function fecharSeletorMobile() {
     elementos.botaoSeletorMobile?.setAttribute("aria-expanded", "false");
 }
 
+function fecharMenusSistemas() {
+    elementos.menuSistemasOpcoes.hidden = true;
+    elementos.botaoSistemas.setAttribute("aria-expanded", "false");
+    elementos.painelSistemasMobile.hidden = true;
+    elementos.botaoSistemasMobile.setAttribute("aria-expanded", "false");
+}
+
+function criarOpcaoSistema(sistema) {
+    const link = document.createElement("a");
+    link.className = "opcao-sistema";
+    link.href = sistema.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.role = "menuitem";
+    link.setAttribute("aria-label", `Abrir ${sistema.nome} em uma nova aba`);
+
+    const caixaIcone = document.createElement("span");
+    caixaIcone.className = "icone-opcao-sistema";
+    caixaIcone.setAttribute("aria-hidden", "true");
+    const icone = document.createElement("span");
+    icone.className = `icone icone-${sistema.icone}`;
+    caixaIcone.append(icone);
+
+    const texto = document.createElement("span");
+    texto.className = "texto-opcao-sistema";
+    const nome = document.createElement("strong");
+    nome.textContent = sistema.nome;
+    const descricao = document.createElement("small");
+    descricao.textContent = sistema.descricao;
+    texto.append(nome, descricao);
+
+    const externo = document.createElement("span");
+    externo.className = "icone-link-externo";
+    externo.setAttribute("aria-hidden", "true");
+    externo.textContent = "↗";
+    link.append(caixaIcone, texto, externo);
+    return link;
+}
+
+function renderizarMenusSistemas() {
+    const outrosSistemas = SISTEMAS_THERAPEUTICA.filter((sistema) => sistema.id !== SISTEMA_ATUAL_ID);
+    [elementos.menuSistemasOpcoes, elementos.painelSistemasMobile].forEach((menu) => {
+        menu.replaceChildren(...outrosSistemas.map(criarOpcaoSistema));
+    });
+}
+
 function fecharPerfilMobile() {
     if (!elementos.painelPerfilMobile) return;
     elementos.painelPerfilMobile.hidden = true;
@@ -272,6 +329,8 @@ try {
 } catch {
     atualizarMenuLateral(false);
 }
+
+renderizarMenusSistemas();
 
 let paginaAtual = "dashboard";
 let tipoMovimentacaoAtual = "entrada";
@@ -3427,6 +3486,17 @@ elementos.botaoMenuMobile?.addEventListener("click", () => {
     elementos.menuLateral.classList.toggle("menu-mobile-aberto", aberto);
     elementos.botaoMenuMobile.setAttribute("aria-expanded", String(aberto));
     fecharSeletorMobile();
+    fecharMenusSistemas();
+});
+
+elementos.botaoSistemasMobile.addEventListener("click", () => {
+    const aberto = elementos.painelSistemasMobile.hidden;
+    fecharMenusSistemas();
+    elementos.painelSistemasMobile.hidden = !aberto;
+    elementos.botaoSistemasMobile.setAttribute("aria-expanded", String(aberto));
+    fecharSeletorMobile();
+    fecharPerfilMobile();
+    fecharMenuMobile();
 });
 
 elementos.botaoSeletorMobile?.addEventListener("click", () => {
@@ -3436,6 +3506,7 @@ elementos.botaoSeletorMobile?.addEventListener("click", () => {
     sincronizarSeletorPortalMobile();
     fecharMenuMobile();
     fecharPerfilMobile();
+    fecharMenusSistemas();
 });
 
 elementos.botaoPerfilMobile?.addEventListener("click", () => {
@@ -3444,6 +3515,7 @@ elementos.botaoPerfilMobile?.addEventListener("click", () => {
     elementos.botaoPerfilMobile.setAttribute("aria-expanded", String(aberto));
     fecharSeletorMobile();
     fecharMenuMobile();
+    fecharMenusSistemas();
 });
 
 elementos.botaoAlterarSenhaMobile?.addEventListener("click", () => {
@@ -3462,6 +3534,8 @@ elementos.seletorPortalMobile?.addEventListener("change", () => {
 });
 
 document.addEventListener("click", (evento) => {
+    if (evento.target.closest(".opcao-sistema")) fecharMenusSistemas();
+
     const fechar = evento.target.closest("[data-fechar-modal]");
 
     if (fechar) {
@@ -3476,6 +3550,14 @@ document.addEventListener("click", (evento) => {
     }
 
     if (!evento.target.closest("#menu-perfil")) fecharMenuPerfil();
+    if (!evento.target.closest("#menu-sistemas")) {
+        elementos.menuSistemasOpcoes.hidden = true;
+        elementos.botaoSistemas.setAttribute("aria-expanded", "false");
+    }
+    if (!evento.target.closest("#botao-sistemas-mobile") && !evento.target.closest("#painel-sistemas-mobile")) {
+        elementos.painelSistemasMobile.hidden = true;
+        elementos.botaoSistemasMobile.setAttribute("aria-expanded", "false");
+    }
     if (!evento.target.closest(".cabecalho-mobile")) fecharSeletorMobile();
     if (!evento.target.closest(".cabecalho-mobile")) fecharPerfilMobile();
     if (!evento.target.closest(".menu-lateral") && !evento.target.closest("#botao-menu-mobile")) fecharMenuMobile();
@@ -3500,6 +3582,7 @@ document.addEventListener("keydown", (evento) => {
         fecharMenuMobile();
         fecharSeletorMobile();
         fecharPerfilMobile();
+        fecharMenusSistemas();
         fecharModal(elementos.modalProduto);
         fecharModal(elementos.modalPedido);
         fecharModal(elementos.modalEntrega);
@@ -3890,6 +3973,15 @@ elementos.botaoPerfil.addEventListener("click", () => {
     const aberto = !elementos.menuPerfilOpcoes.hidden;
     elementos.menuPerfilOpcoes.hidden = aberto;
     elementos.botaoPerfil.setAttribute("aria-expanded", String(!aberto));
+    elementos.menuSistemasOpcoes.hidden = true;
+    elementos.botaoSistemas.setAttribute("aria-expanded", "false");
+});
+
+elementos.botaoSistemas.addEventListener("click", () => {
+    const aberto = elementos.menuSistemasOpcoes.hidden;
+    elementos.menuSistemasOpcoes.hidden = !aberto;
+    elementos.botaoSistemas.setAttribute("aria-expanded", String(aberto));
+    fecharMenuPerfil();
 });
 
 elementos.botaoAlterarSenha.addEventListener("click", abrirModalAlterarSenha);
