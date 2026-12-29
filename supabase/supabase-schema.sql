@@ -14,6 +14,7 @@ create table if not exists public.produtos (
   categoria text not null,
   quantidade integer not null default 0 check (quantidade >= 0),
   estoque_minimo integer not null default 0 check (estoque_minimo >= 0),
+  monitorar_estoque_minimo boolean not null default true,
   unidade text not null,
   ativo boolean not null default true,
   criado_em timestamptz not null default now(),
@@ -30,6 +31,7 @@ alter table public.produtos add column if not exists codigo text not null defaul
 alter table public.produtos add column if not exists categoria text not null default 'Outros';
 alter table public.produtos add column if not exists quantidade integer not null default 0;
 alter table public.produtos add column if not exists estoque_minimo integer not null default 0;
+alter table public.produtos add column if not exists monitorar_estoque_minimo boolean not null default true;
 alter table public.produtos add column if not exists unidade text not null default 'Unidade';
 alter table public.produtos add column if not exists ativo boolean not null default true;
 alter table public.produtos add column if not exists criado_em timestamptz not null default now();
@@ -160,9 +162,10 @@ begin
   delete from public.pedidos;
   delete from public.produtos;
 
-  insert into public.produtos (id, codigo, nome, categoria, quantidade, estoque_minimo, unidade, ativo, criado_em, atualizado_em, arquivado_em)
+  insert into public.produtos (id, codigo, nome, categoria, quantidade, estoque_minimo, monitorar_estoque_minimo, unidade, ativo, criado_em, atualizado_em, arquivado_em)
   select coalesce(x->>'id', gen_random_uuid()::text), coalesce(x->>'codigo', ''), x->>'nome', x->>'categoria',
-    coalesce((x->>'quantidade')::integer, 0), coalesce((x->>'estoqueMinimo')::integer, 0), x->>'unidade',
+    coalesce((x->>'quantidade')::integer, 0), coalesce((x->>'estoqueMinimo')::integer, 0),
+    coalesce((x->>'monitorarEstoqueMinimo')::boolean, true), x->>'unidade',
     coalesce((x->>'ativo')::boolean, true), coalesce((x->>'criadoEm')::timestamptz, now()),
     coalesce((x->>'atualizadoEm')::timestamptz, now()), nullif(x->>'arquivadoEm', '')::timestamptz
   from jsonb_array_elements(coalesce(p_estado->'produtos', '[]'::jsonb)) x;

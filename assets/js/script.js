@@ -98,6 +98,11 @@ const elementos = {
     buscaProdutos: document.querySelector("#busca-produtos"),
     filtroCategoria: document.querySelector("#filtro-categoria"),
     filtroStatusProdutos: document.querySelector("#filtro-status-produtos"),
+    filtroMonitoramentoProdutos: document.querySelector("#filtro-monitoramento-produtos"),
+    selecionarProdutosVisiveis: document.querySelector("#selecionar-produtos-visiveis"),
+    contagemProdutosSelecionados: document.querySelector("#contagem-produtos-selecionados"),
+    monitorarProdutosSelecionados: document.querySelector("#monitorar-produtos-selecionados"),
+    desativarMonitoramentoProdutos: document.querySelector("#desativar-monitoramento-produtos"),
     botaoOrdenarQuantidade: document.querySelector("#ordenar-quantidade"),
     tabelaProdutos: document.querySelector("#tabela-produtos"),
     tabelaEstoqueBaixo: document.querySelector("#tabela-estoque-baixo"),
@@ -149,6 +154,7 @@ const elementos = {
     produtoCategoria: document.querySelector("#produto-categoria"),
     produtoQuantidade: document.querySelector("#produto-quantidade"),
     produtoMinimo: document.querySelector("#produto-minimo"),
+    produtoMonitorarMinimo: document.querySelector("#produto-monitorar-minimo"),
     produtoUnidade: document.querySelector("#produto-unidade"),
     ajudaQuantidadeProduto: document.querySelector("#ajuda-quantidade-produto"),
     modalPedido: document.querySelector("#modal-pedido"),
@@ -336,6 +342,8 @@ let paginaAtual = "dashboard";
 let tipoMovimentacaoAtual = "entrada";
 let ordenacaoProdutos = "nome";
 let ordenacaoQuantidade = "crescente";
+const produtosSelecionadosParaMonitoramento = new Set();
+let salvandoMonitoramentoEmLote = false;
 let produtoSelecionadoMovimentacao = "";
 let itensXmlMovimentacao = [];
 let indiceItemXmlSelecionado = null;
@@ -631,6 +639,7 @@ function normalizarProduto(produto) {
         categoria: String(produto?.categoria ?? produto?.category ?? "Outros").trim() || "Outros",
         quantidade: numeroInteiroNaoNegativo(produto?.quantidade ?? produto?.quantity),
         estoqueMinimo: numeroInteiroNaoNegativo(produto?.estoqueMinimo ?? produto?.minStock),
+        monitorarEstoqueMinimo: produto?.monitorarEstoqueMinimo !== false,
         unidade: String(produto?.unidade ?? produto?.unit ?? "Unidade").trim() || "Unidade",
         ativo: produto?.ativo !== false && produto?.active !== false,
         criadoEm: produto?.criadoEm ?? produto?.createdAt ?? new Date().toISOString(),
@@ -778,14 +787,16 @@ function salvarEstado() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(estado));
     if (!clienteSupabase) {
         notificar("Supabase indisponível. Os dados continuam salvos neste navegador.", "erro");
-        return Promise.resolve();
+        return Promise.resolve(false);
     }
     filaSincronizacao = filaSincronizacao
         .catch(() => undefined)
         .then(sincronizarEstadoNoSupabase)
+        .then(() => true)
         .catch((error) => {
             console.error(error);
             notificar("Nao foi possivel salvar os dados no Supabase.", "erro");
+            return false;
         });
     return filaSincronizacao;
 }
@@ -797,7 +808,7 @@ async function gravarTabela(tabela, registros) {
 }
 
 function produtoParaBanco(p) {
-    return { id: p.id, codigo: p.codigo, nome: p.nome, categoria: p.categoria, quantidade: p.quantidade, estoque_minimo: p.estoqueMinimo, unidade: p.unidade, ativo: p.ativo, criado_em: p.criadoEm, atualizado_em: p.atualizadoEm, arquivado_em: p.arquivadoEm || null };
+    return { id: p.id, codigo: p.codigo, nome: p.nome, categoria: p.categoria, quantidade: p.quantidade, estoque_minimo: p.estoqueMinimo, monitorar_estoque_minimo: p.monitorarEstoqueMinimo !== false, unidade: p.unidade, ativo: p.ativo, criado_em: p.criadoEm, atualizado_em: p.atualizadoEm, arquivado_em: p.arquivadoEm || null };
 }
 
 async function sincronizarProdutos(produtos, produtosAnteriores) {
@@ -806,8 +817,13 @@ async function sincronizarProdutos(produtos, produtosAnteriores) {
         const anterior = anteriores.get(produto.id);
         const registro = produtoParaBanco(produto);
         if (!anterior) {
+            if (registro.monitorar_estoque_minimo) delete registro.monitorar_estoque_minimo;
             await gravarTabela("produtos", [registro]);
             continue;
+        }
+        if (produto.quantidade === anterior.quantidade) delete registro.quantidade;
+        if (registro.monitorar_estoque_minimo === (anterior.monitorarEstoqueMinimo !== false)) {
+            delete registro.monitorar_estoque_minimo;
         }
         const { data, error } = await clienteSupabase.from("produtos")
             .update(registro)
@@ -918,6 +934,7 @@ async function carregarProdutosLegado() {
     estado.produtos = data.map((produto) => ({
         ...produto,
         estoqueMinimo: produto.estoque_minimo,
+        monitorarEstoqueMinimo: produto.monitorar_estoque_minimo !== false,
         criadoEm: produto.criado_em,
         atualizadoEm: produto.atualizado_em
     }));
@@ -929,6 +946,7 @@ function produtoDoBanco(produto) {
     return {
         id: produto.id, codigo: produto.codigo, nome: produto.nome, categoria: produto.categoria,
         quantidade: produto.quantidade, estoqueMinimo: produto.estoque_minimo, unidade: produto.unidade,
+        monitorarEstoqueMinimo: produto.monitorar_estoque_minimo !== false,
         ativo: produto.ativo, criadoEm: produto.criado_em, atualizadoEm: produto.atualizado_em,
         arquivadoEm: produto.arquivado_em
     };
@@ -937,7 +955,7 @@ function produtoDoBanco(produto) {
 async function carregarDadosSupabase() {
     if (!clienteSupabase) {
         notificar("Não foi possível carregar o Supabase. Verifique sua conexão e atualize a página.", "erro");
-        return;
+        return false;
     }
     const [produtos, filiais, pedidos, estoques, movimentacoes, categorias, unidades] = await Promise.all([
         clienteSupabase.from("produtos").select("*").order("nome"),
@@ -952,7 +970,7 @@ async function carregarDadosSupabase() {
     if (erro) {
         console.error(erro);
         notificar("Erro ao carregar os dados do Supabase. Execute o arquivo supabase-schema.sql no SQL Editor.", "erro");
-        return;
+        return false;
     }
 
     categoriasProdutos = categorias.data.map((categoria) => categoria.nome);
@@ -1146,7 +1164,11 @@ function quantidadeDisponivelProduto(produtoId, pedidoIdIgnorado = "") {
 }
 
 function produtosComEstoqueBaixo() {
-    return produtosAtivos().filter((produto) => quantidadeDisponivelProduto(produto.id) <= produto.estoqueMinimo);
+    return produtosAtivos().filter((produto) => abaixoDoMinimoMonitorado(produto, quantidadeDisponivelProduto(produto.id)));
+}
+
+function abaixoDoMinimoMonitorado(produto, quantidadeDisponivel) {
+    return produto.monitorarEstoqueMinimo !== false && quantidadeDisponivel <= produto.estoqueMinimo;
 }
 
 function chaveEstoqueFilial(filialId, produtoId) {
@@ -1165,7 +1187,7 @@ function situacaoProduto(produto) {
         return { texto: "Sem estoque", classe: "status-sem-estoque" };
     }
 
-    if (quantidadeDisponivel <= produto.estoqueMinimo) {
+    if (abaixoDoMinimoMonitorado(produto, quantidadeDisponivel)) {
         return { texto: "Estoque baixo", classe: "status-baixo" };
     }
 
@@ -1567,7 +1589,7 @@ function renderizarDashboard() {
                 <span class="valor-negativo">${formatarNumero(quantidadeDisponivelProduto(produto.id))} ${escaparHTML(produto.unidade)}</span>
             </div>
         `).join("")
-        : "<p class=\"resumo-vazio\">Todos os produtos estão acima do estoque mínimo.</p>";
+        : "<p class=\"resumo-vazio\">Nenhum produto monitorado está com estoque baixo.</p>";
 }
 
 function renderizarFiltroCategorias() {
@@ -1587,10 +1609,14 @@ function renderizarFiltroCategorias() {
 function renderizarProdutos() {
     const busca = textoNormalizado(elementos.buscaProdutos.value);
     const categoria = elementos.filtroCategoria.value;
+    const filtroMonitoramento = elementos.filtroMonitoramentoProdutos.value;
+    const monitorar = filtroMonitoramento === "monitorados";
     const produtos = produtosDoStatusSelecionado()
         .filter((produto) => {
             const texto = textoNormalizado(`${produto.nome} ${produto.categoria} ${produto.codigo}`);
-            return (!busca || texto.includes(busca)) && (!categoria || produto.categoria === categoria);
+            const monitorado = produto.monitorarEstoqueMinimo !== false;
+            return (!busca || texto.includes(busca)) && (!categoria || produto.categoria === categoria)
+                && (filtroMonitoramento === "todos" || monitorar === monitorado);
         })
         .sort((a, b) => {
             if (ordenacaoProdutos === "nome") {
@@ -1605,6 +1631,11 @@ function renderizarProdutos() {
 
             return a.nome.localeCompare(b.nome, "pt-BR");
         });
+
+    const selecionaveis = new Set(produtos.filter((produto) => produto.ativo).map((produto) => produto.id));
+    for (const id of produtosSelecionadosParaMonitoramento) {
+        if (!selecionaveis.has(id)) produtosSelecionadosParaMonitoramento.delete(id);
+    }
 
     elementos.tabelaProdutos.innerHTML = produtos.length
         ? produtos.map((produto) => {
@@ -1623,12 +1654,20 @@ function renderizarProdutos() {
 
             return `
                 <tr>
-                    <td data-label="Produto"><strong>${escaparHTML(produto.nome)}</strong>${codigo}</td>
+                    <td data-label="Produto">
+                        <div class="produto-com-selecao">
+                            ${produto.ativo ? `
+                                <input type="checkbox" class="caixa-monitoramento" data-selecionar-monitoramento="${escaparHTML(produto.id)}"
+                                    aria-label="Selecionar ${escaparHTML(produto.nome)}" ${produtosSelecionadosParaMonitoramento.has(produto.id) ? "checked" : ""}>
+                            ` : ""}
+                            <div><strong>${escaparHTML(produto.nome)}</strong>${codigo}</div>
+                        </div>
+                    </td>
                     <td data-label="Categoria">${escaparHTML(produto.categoria)}</td>
                     <td data-label="Estoque físico"><strong>${formatarNumero(produto.quantidade)}</strong></td>
                     <td data-label="Reservado">${formatarNumero(quantidadeReservada)}</td>
                     <td data-label="Disponível"><strong>${formatarNumero(quantidadeDisponivel)}</strong></td>
-                    <td data-label="Estoque minimo">${formatarNumero(produto.estoqueMinimo)}</td>
+                    <td data-label="Estoque mínimo">${rotuloEstoqueMinimo(produto)}</td>
                     <td data-label="Unidade">${escaparHTML(produto.unidade)}</td>
                     <td data-label="Situacao"><span class="selo-status ${status.classe}">${status.texto}</span>${dataArquivamento}</td>
                     <td data-label="Acoes">
@@ -1638,6 +1677,67 @@ function renderizarProdutos() {
             `;
         }).join("")
         : "<tr><td colspan=\"9\" class=\"tabela-vazia\">Nenhum produto encontrado.</td></tr>";
+    atualizarControlesMonitoramento();
+}
+
+function rotuloEstoqueMinimo(produto) {
+    return produto.monitorarEstoqueMinimo === false ? "Não monitorado" : formatarNumero(produto.estoqueMinimo);
+}
+
+function atualizarControlesMonitoramento() {
+    const caixas = elementos.tabelaProdutos.querySelectorAll("[data-selecionar-monitoramento]");
+    const total = produtosSelecionadosParaMonitoramento.size;
+    const bloqueado = salvandoMonitoramentoEmLote || !usuarioEhCD();
+    for (const caixa of caixas) caixa.disabled = bloqueado;
+    elementos.selecionarProdutosVisiveis.checked = caixas.length > 0 && total === caixas.length;
+    elementos.selecionarProdutosVisiveis.indeterminate = total > 0 && total < caixas.length;
+    elementos.selecionarProdutosVisiveis.disabled = bloqueado || !caixas.length;
+    elementos.contagemProdutosSelecionados.textContent = `${formatarNumero(total)} ${total === 1 ? "selecionado" : "selecionados"}`;
+    elementos.monitorarProdutosSelecionados.disabled = bloqueado || !total;
+    elementos.desativarMonitoramentoProdutos.disabled = bloqueado || !total;
+}
+
+async function salvarMonitoramentoEmLote(monitorar) {
+    if (!usuarioEhCD() || !clienteSupabase || salvandoMonitoramentoEmLote) return;
+
+    const ids = [...produtosSelecionadosParaMonitoramento].filter((id) => {
+        const produto = buscarProduto(id);
+        return produto?.ativo && (produto.monitorarEstoqueMinimo !== false) !== monitorar;
+    });
+    if (!ids.length) {
+        notificar("Os produtos selecionados já estão com essa configuração.");
+        return;
+    }
+
+    salvandoMonitoramentoEmLote = true;
+    atualizarControlesMonitoramento();
+    const tarefa = filaSincronizacao.then(async () => {
+        const { error } = await clienteSupabase.rpc("atualizar_monitoramento_estoque_minimo", {
+            p_produtos: ids,
+            p_monitorar: monitorar
+        });
+        if (error) throw error;
+    });
+    filaSincronizacao = tarefa.catch(() => undefined);
+
+    try {
+        await tarefa;
+        produtosSelecionadosParaMonitoramento.clear();
+        const recarregado = await carregarDadosSupabase();
+        if (recarregado === false) {
+            notificar("Monitoramento salvo. Atualize a página para recarregar o estoque.");
+        } else {
+            notificar(monitorar ? "Monitoramento ativado para os produtos selecionados." : "Monitoramento desativado para os produtos selecionados.");
+        }
+    } catch (erro) {
+        console.error(erro);
+        notificar(erro.code === "PGRST202"
+            ? "Aplique a migração de monitoramento de estoque mínimo no Supabase."
+            : "Não foi possível atualizar o monitoramento. Atualize a página e tente novamente.", "erro");
+    } finally {
+        salvandoMonitoramentoEmLote = false;
+        atualizarControlesMonitoramento();
+    }
 }
 
 function renderizarFormularioMovimentacao() {
@@ -1681,7 +1781,7 @@ function atualizarInformacaoProdutoMovimento() {
 
     const reservado = quantidadeReservadaProduto(produto.id);
     const disponivel = quantidadeDisponivelProduto(produto.id);
-    elementos.infoProdutoMovimento.innerHTML = `Estoque físico no CD: <strong>${formatarNumero(produto.quantidade)} ${escaparHTML(produto.unidade)}</strong>. Reservado: <strong>${formatarNumero(reservado)}</strong>. Disponível: <strong>${formatarNumero(disponivel)}</strong>. Estoque mínimo: <strong>${formatarNumero(produto.estoqueMinimo)}</strong>.`;
+    elementos.infoProdutoMovimento.innerHTML = `Estoque físico no CD: <strong>${formatarNumero(produto.quantidade)} ${escaparHTML(produto.unidade)}</strong>. Reservado: <strong>${formatarNumero(reservado)}</strong>. Disponível: <strong>${formatarNumero(disponivel)}</strong>. Estoque mínimo: <strong>${rotuloEstoqueMinimo(produto)}</strong>.`;
 }
 
 function renderizarEstoqueBaixo() {
@@ -2445,6 +2545,8 @@ function abrirModalProduto(produtoId = "") {
     elementos.tituloModalProduto.textContent = "Cadastrar produto";
 
     const produto = produtoId ? buscarProduto(produtoId) : null;
+    elementos.produtoMonitorarMinimo.checked = produto?.monitorarEstoqueMinimo !== false;
+    atualizarCampoEstoqueMinimo();
     renderizarOpcoesCategoriaProduto(produto?.categoria || "Outros");
     renderizarOpcoesUnidadeProduto(produto?.unidade || "Unidade");
 
@@ -2463,6 +2565,12 @@ function abrirModalProduto(produtoId = "") {
 
     abrirModal(elementos.modalProduto);
     setTimeout(() => elementos.produtoNome.focus(), 0);
+}
+
+function atualizarCampoEstoqueMinimo() {
+    const monitorar = elementos.produtoMonitorarMinimo.checked;
+    elementos.produtoMinimo.disabled = !monitorar;
+    elementos.produtoMinimo.required = monitorar;
 }
 
 function abrirModalPedido(filialId = "") {
@@ -3600,6 +3708,28 @@ elementos.filtroStatusProdutos.addEventListener("change", () => {
     renderizarFiltroCategorias();
     renderizarProdutos();
 });
+elementos.filtroMonitoramentoProdutos.addEventListener("change", renderizarProdutos);
+elementos.tabelaProdutos.addEventListener("change", (evento) => {
+    const caixa = evento.target;
+    const id = caixa.dataset.selecionarMonitoramento;
+    if (!id) return;
+
+    if (caixa.checked) produtosSelecionadosParaMonitoramento.add(id);
+    else produtosSelecionadosParaMonitoramento.delete(id);
+    atualizarControlesMonitoramento();
+});
+elementos.selecionarProdutosVisiveis.addEventListener("change", () => {
+    const selecionar = elementos.selecionarProdutosVisiveis.checked;
+    produtosSelecionadosParaMonitoramento.clear();
+    for (const caixa of elementos.tabelaProdutos.querySelectorAll("[data-selecionar-monitoramento]")) {
+        caixa.checked = selecionar;
+        if (selecionar) produtosSelecionadosParaMonitoramento.add(caixa.dataset.selecionarMonitoramento);
+    }
+    atualizarControlesMonitoramento();
+});
+elementos.monitorarProdutosSelecionados.addEventListener("click", () => salvarMonitoramentoEmLote(true));
+elementos.desativarMonitoramentoProdutos.addEventListener("click", () => salvarMonitoramentoEmLote(false));
+elementos.produtoMonitorarMinimo.addEventListener("change", atualizarCampoEstoqueMinimo);
 elementos.botaoOrdenarQuantidade.addEventListener("click", () => {
     if (ordenacaoProdutos === "quantidade") {
         ordenacaoQuantidade = ordenacaoQuantidade === "crescente" ? "decrescente" : "crescente";
@@ -3637,6 +3767,7 @@ elementos.formularioProduto.addEventListener("submit", async (evento) => {
     const unidade = elementos.produtoUnidade.value;
     const quantidade = numeroInteiroNaoNegativo(elementos.produtoQuantidade.value);
     const estoqueMinimo = numeroInteiroNaoNegativo(elementos.produtoMinimo.value);
+    const monitorarEstoqueMinimo = elementos.produtoMonitorarMinimo.checked;
 
     if (!nome || !categoria || !unidade) {
         elementos.mensagemProduto.textContent = "Preencha todos os campos obrigatórios.";
@@ -3657,13 +3788,13 @@ elementos.formularioProduto.addEventListener("submit", async (evento) => {
         produto.codigo = codigo;
         produto.nome = nome;
         produto.categoria = categoria;
-        produto.estoqueMinimo = estoqueMinimo;
+        if (monitorarEstoqueMinimo) produto.estoqueMinimo = estoqueMinimo;
+        produto.monitorarEstoqueMinimo = monitorarEstoqueMinimo;
         produto.unidade = unidade;
         produto.atualizadoEm = new Date().toISOString();
-        salvarEstado();
         fecharModal(elementos.modalProduto);
         renderizarTudo();
-        notificar("Produto atualizado.");
+        if (await salvarEstado()) notificar("Produto atualizado.");
         return;
     }
 
@@ -3674,6 +3805,7 @@ elementos.formularioProduto.addEventListener("submit", async (evento) => {
         categoria,
         quantidade,
         estoqueMinimo,
+        monitorarEstoqueMinimo,
         unidade,
         ativo: true,
         criadoEm: new Date().toISOString(),
@@ -3695,13 +3827,13 @@ elementos.formularioProduto.addEventListener("submit", async (evento) => {
         });
     }
 
-    await salvarEstado();
+    const cadastrado = await salvarEstado();
     fecharModal(elementos.modalProduto);
     renderizarTudo();
     if (Number.isInteger(indiceItemXmlSelecionado)) {
         preencherItemXmlMovimentacao(indiceItemXmlSelecionado);
     }
-    notificar("Produto cadastrado com sucesso.");
+    if (cadastrado) notificar("Produto cadastrado com sucesso.");
 });
 
 elementos.formularioMovimentacao.addEventListener("submit", (evento) => {

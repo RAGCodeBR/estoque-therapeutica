@@ -899,7 +899,44 @@ main {
 }
 
 .filtros-produtos {
-    grid-template-columns: minmax(280px, 2fr) minmax(170px, 1fr) minmax(170px, 1fr);
+    grid-template-columns: minmax(180px, 1.5fr) repeat(3, minmax(130px, 1fr));
+}
+
+.acoes-monitoramento {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    color: var(--marrom-claro);
+    background: var(--branco);
+    border: 1px solid var(--borda);
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.acoes-monitoramento label,
+.produto-com-selecao,
+.formulario-modal .opcao-monitoramento {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.acoes-monitoramento button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+input.caixa-monitoramento {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    margin: 0;
+    accent-color: var(--salmão-escuro);
 }
 
 .filtros-relatorios {

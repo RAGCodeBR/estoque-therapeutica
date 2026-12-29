@@ -216,9 +216,26 @@
                                 <option value="todos">Todos</option>
                             </select>
                         </label>
+                        <label>
+                            <span>Estoque mínimo</span>
+                            <select id="filtro-monitoramento-produtos">
+                                <option value="todos">Todos</option>
+                                <option value="monitorados">Monitorados</option>
+                                <option value="nao-monitorados">Não monitorados</option>
+                            </select>
+                        </label>
                     </section>
 
                     <section class="tabela-container">
+                        <div class="acoes-monitoramento" role="group" aria-label="Monitoramento de estoque mínimo em lote">
+                            <label>
+                                <input class="caixa-monitoramento" type="checkbox" id="selecionar-produtos-visiveis" disabled>
+                                Selecionar produtos filtrados
+                            </label>
+                            <span id="contagem-produtos-selecionados" role="status">0 selecionados</span>
+                            <button class="botao-secundario" id="monitorar-produtos-selecionados" type="button" disabled>Monitorar selecionados</button>
+                            <button class="botao-secundario" id="desativar-monitoramento-produtos" type="button" disabled>Desativar monitoramento</button>
+                        </div>
                         <div class="tabela-responsiva">
                             <table>
                                 <thead>
@@ -686,9 +703,15 @@
                     </div>
                     <div>
                         <label for="produto-minimo">Estoque mínimo</label>
-                        <input type="number" id="produto-minimo" min="0" step="1" placeholder="0" required>
+                        <input type="number" id="produto-minimo" min="0" step="1" placeholder="0" aria-describedby="ajuda-monitoramento-produto" required>
                     </div>
                 </div>
+
+                <label class="opcao-monitoramento">
+                    <input class="caixa-monitoramento" type="checkbox" id="produto-monitorar-minimo" aria-describedby="ajuda-monitoramento-produto" checked>
+                    Monitorar estoque mínimo
+                </label>
+                <small id="ajuda-monitoramento-produto">Desmarque para retirar o produto dos alertas de estoque baixo.</small>
 
                 <label for="produto-unidade">Unidade de medida</label>
                 <select id="produto-unidade" required>

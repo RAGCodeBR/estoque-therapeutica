@@ -6,6 +6,7 @@
 - Antes de abrir o sistema, execute `node scripts/gerar-config.js` para gerar `assets/js/env.js` a partir de `.env.local`.
 - Execute `supabase/supabase-schema.sql`, `supabase/usuarios-auth.sql`, `supabase/usuarios-admin.sql`, `supabase/concorrencia.sql` e `supabase/pedido-itens-status.sql`, nessa ordem, no SQL Editor.
 - Para reservar o estoque na aprovação e baixá-lo somente no envio, aplique também `supabase/migrations/20260922183000_reservar_estoque_pedidos.sql` no SQL Editor.
+- Para salvar o monitoramento de estoque mínimo por produto e em lote, aplique `supabase/migrations/20261229090000_monitorar_estoque_minimo.sql` antes de usar a nova interface no Supabase.
 - Para habilitar senhas temporárias, aplique `supabase/migrations/20260825090000_senhas_temporarias.sql` no SQL Editor e publique as funções `redefinir-senha-temporaria` e `concluir-senha-temporaria` (`supabase functions deploy <nome-da-função>`).
 - Cadastros novos entram como usuários de filial. Promova o primeiro administrador usando o comando comentado em `usuarios-auth.sql`.
 - O banco usa Row Level Security: filiais veem somente seu estoque e pedidos; administradores do CD administram o estoque global.
@@ -17,7 +18,7 @@ Protótipo de controle do Centro de Distribuição (CD) da Therapeutica, criado 
 - Cadastro, edição e arquivamento de produtos;
 - Pesquisa e filtro por categoria;
 - Entrada e saída de produtos com bloqueio de estoque negativo;
-- Alertas automáticos de estoque baixo;
+- Alertas de estoque baixo com monitoramento configurável por produto ou em lote em **Meu estoque**;
 - Histórico de movimentações com saldo antes e depois;
 - Portais de demonstração para Sorriso, Blumenau, Lucas e Sinop, além da visão do CD;
 - Estoque individual por filial;
